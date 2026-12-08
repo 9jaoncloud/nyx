@@ -1,8 +1,8 @@
-// examples/hello_world.nyx — Quickstart Hello World in Nyx v0.53.0
+// examples/hello_world.nyx — Quickstart Hello World in Nyx v0.56.1
 
 fn main() {
     println("==================================================");
-    println("🌙 Welcome to the Nyx Programming Language (v0.53.0)!");
+    println("🌙 Welcome to the Nyx Programming Language (v0.56.1)!");
     println("Zero-GC Region Inference · 0.00ms Pauses · Native x86_64");
     println("==================================================");
 

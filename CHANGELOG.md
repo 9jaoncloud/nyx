@@ -6,6 +6,120 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [0.56.1] — 2026-12-08
+
+A corrective release. Pushing the compiler against real programs — a document
+writer, a spreadsheet engine, a slide exporter, a form builder — surfaced eleven
+defects that made ordinary Nyx unusable. Each is fixed at the source (emitter,
+typechecker or runtime) rather than worked around. Every fix is proved by a test
+that previously failed to compile.
+
+### 🧩 C emitter — `Option[Struct]`
+
+`Option[String]` worked but `Option[Cell]` over a `Vec[Cell]` field produced
+`'rt_string_t' has no member named 'row'`. Four separate sites each independently
+defaulted to a String payload:
+
+- **`Vec.get(i)` was not typed as an Option.** Only the `Map` arm returned
+  `NyxOption`, so an unannotated `let opt = self.cells.get(i)` was declared
+  `int64_t`, and the body then assigned a `NyxOption` into it.
+- **`unwrap()` in the inferencer returned `rt_string_t` unconditionally** while
+  the emitter resolved the real element type, so the two disagreed about the same
+  expression.
+- **An unannotated `let opt = x.get(i)` never recorded its Option payload.**
+  `OPTION_ELEM_TYPES` was only written from a type annotation.
+- **`.unwrap()` on a method call had no local to consult.**
+  `self.get_cell_value(..).unwrap()` is `Option[Float]`, but nothing linked the
+  call to its declared return type, so `total + <string>` emitted
+  `rt_string_concat` into a `double`.
+
+### 🧩 C emitter — `Type::new(args)` vs `Type::create(args)`
+
+Two unrelated defects made these spellings behave differently:
+
+- **Emitter:** `is_type_name` matched `Expr::Ident` only, but `Type::new(..)`
+  parses its receiver as an `Expr::Path`, so it fell through to the import-call
+  path and emitted a bare `new(...)` — an implicit declaration of a function that
+  does not exist, returning `void*`.
+- **Typechecker:** `check_call` on a `Path` fell back to the last segment, so
+  `DatabaseClient::new(..)` became bare `new`, matched the builtin
+  `Vec::new`/`Map::new` arity and failed with `new: expected 0 args, got 1`. That
+  error returned early and aborted codegen entirely, so the real problem surfaced
+  as a wall of implicit-declaration errors with no C file written.
+
+### 🧩 C emitter — `impl String` receiver
+
+The signature emits `rt_string_t self` by value because the runtime takes strings
+by value everywhere. Three sites disagreed: `c_type_param_str` appended `*` in the
+forward declaration, `infer_c_type_from_expr` returned `{owner}*` without
+consulting `VAR_TYPES`, and `VAR_TYPES` was cleared after the params were written,
+discarding the correction. Result: `self->len` emitted against a by-value struct.
+
+### 📚 Standard library
+
+- **Duplicate `impl<T> Vec<T>` in `std/prelude.nyx`.** `std/vec.nyx` already owns
+  the non-intrinsic Vec methods. A second copy could never work: inside a generic
+  impl the element type `T` is unknown at the single C emission, so
+  `Option.Some(self[i])` boxed a `Vec*` and the file failed with
+  `unknown type name 'Vec'`. Four office modules import `std.string`, which pulls
+  prelude transitively, so none of them could compile. Removed the duplicate.
+- **`std/db/orm.nyx`** added, ported from the pre-0.56 tree (which uses `std::`
+  imports and does not parse on 0.56.1). Query construction only; it does not
+  speak the PostgreSQL wire protocol.
+- **`std/office/vault.nyx`** rewritten. The previous version recorded the string
+  `"Dilithium5"` and treated **Dilithium (a signature scheme), Falcon (also a
+  signature scheme) and Kyber (a key-encapsulation mechanism)** as interchangeable
+  values of one `algorithm` field. A signature proves authenticity; a KEM
+  establishes confidentiality; neither substitutes for the other. The module now
+  separates them with `KeyPurpose` and refuses a purpose that contradicts the
+  algorithm family. Signing is real HMAC-SHA256, labelled as such with
+  `is_public_key_signature = false`. No lattice primitive is implemented.
+- **`std/office/{writer,calc,present,terminal}.nyx`** moved into `std/office/`.
+  They previously existed only under `projects/`, so `import std.office.writer`
+  could not resolve.
+- **`std/ai/sophia_counterfactual_simulator.nyx`** moved into `std/ai/`.
+
+### 🔗 Runtime
+
+- **`runtime/rt_stdlib.h`** defined `static inline void assert_true(int)`, which
+  collided with any user program declaring its own `assert_true(cond, label)` —
+  `tests/office_test.nyx` does exactly that, and failed with
+  `conflicting types for 'assert_true'`. Renamed to `rt_assert_true` /
+  `rt_assert_false`, matching the `rt_` prefix every other runtime symbol uses.
+- **`runtime/rt_option.h`** gained `rt_option_some_float`, and the
+  `parse_int`/`parse_float` method arms no longer route to the bare
+  `int64_t`/`double` runtime helpers. `std/string.nyx` declares them as returning
+  `Option[Int]` / `Option[Float]`, so the raw-scalar helpers produced a
+  type-mismatched assignment.
+
+### ✅ Verification
+
+`tests/office_test.nyx` had **never compiled** before this release. It now passes
+10/10. Full suite totals:
+
+| Suite | Assertions |
+| :--- | ---: |
+| `tests/office_test.nyx` | 10 |
+| `vault_test.nyx` | 22 |
+| `seal_test.nyx` | 18 |
+| `mosca_test.nyx` | 12 |
+| `seal_mosca_test.nyx` | 9 |
+| `calc_test.nyx` | 32 |
+| `forms_test.nyx` | 27 |
+| `vecops_test.nyx` | 7 |
+| `orm_test.nyx` | 4 |
+| **Total** | **141** |
+
+### 📝 Documentation corrections
+
+The roadmap, `nyxoffice.html` and `docs/visionary-frontiers.html` described
+Dilithium as *"encryption"*. It is a digital **signature** scheme. The integrity
+primitive actually shipped (SHA-256 + HMAC) does resist a quantum adversary —
+Shor's algorithm breaks integer factoring and discrete log, not symmetric hashes —
+but it is not public-key cryptography, and the text now says so.
+
+---
+
 ## [0.54.0] — 2026-10-26
 
 ### 🛡️ Defense-in-Depth Compiler Hardening (RISK-01 to RISK-15)

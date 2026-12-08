@@ -1,6 +1,6 @@
-# 🌙 The Nyx Systems Programming Language (v0.53.0)
+# 🌙 The Nyx Systems Programming Language (v0.56.1)
 
-[![Version](https://img.shields.io/badge/version-0.53.0--stable-00e5ff.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.56.1--prod-00e5ff.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-00e676.svg)](LICENSE)
 [![Memory Safety](https://img.shields.io/badge/memory-Zero--GC%20Region%20Inference-7c4dff.svg)](docs/MEMORY_MODEL.md)
 [![Architecture](https://img.shields.io/badge/target-Native%20x86__64%20%7C%20ARM64-ff007f.svg)](docs/ARCHITECTURE.md)
@@ -30,7 +30,7 @@ cd nyx
 ```text
 Compiled: examples/hello_world.exe
 ==================================================
-🌙 Welcome to the Nyx Programming Language (v0.53.0)!
+🌙 Welcome to the Nyx Programming Language (v0.56.1)!
 Zero-GC Region Inference · 0.00ms Pauses · Native x86_64
 ==================================================
 Quick test calculation (21 * 2): 42
